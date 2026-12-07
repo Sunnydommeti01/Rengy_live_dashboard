@@ -632,7 +632,6 @@ def main():
     if st.sidebar.button('Sign out'):
         st.session_state.clear(); st.rerun()
     if "cache_token" not in st.session_state: st.session_state["cache_token"] = uuid.uuid4().hex
-    st.sidebar.caption("Build: CLOUD-API-02")
     st.markdown("""<style>
     .block-container {max-width:100%;padding:2rem 1.25rem 1rem;}
     .tree-heading {text-align:center;font-size:15px;line-height:1.4;}
@@ -650,20 +649,18 @@ def main():
         manager = start_worker(credentials, int(st.secrets.get('REFRESH_SECONDS', 300)))
     except Exception:
         st.error('Administrator must configure CRM secrets.'); return
-    st.sidebar.caption('API refresh: ' + manager.status)
-    if st.sidebar.button('Request API refresh'):
-        manager.wake.set()
-    if st.sidebar.button('Check for latest data'):
-        pass  # Rerun reads the latest published snapshot, never calls CRM.
+    if st.sidebar.button('Refresh', use_container_width=True):
+        manager.request_refresh()
     try:
         path, meta = current_snapshot()
         fingerprint = meta['version']
         sheet = 'Master'
         cached = (sheet, load_master(str(path), fingerprint))
     except FileNotFoundError:
-        st.info('Waiting for the first successful API refresh. No Excel upload is required.')
-        st.caption('Worker: ' + manager.status)
-        if st.button('Check refresh status'): st.rerun()
+        if manager.status.startswith('Refresh failed') or manager.status.startswith('Refresh timed out'):
+            st.warning('Data is temporarily unavailable. Please try Refresh later.')
+        else:
+            st.info('Loading dashboard…')
         watch_snapshot(None)
         return
     except Exception:
@@ -671,14 +668,12 @@ def main():
         return
     age = (datetime.now(timezone.utc)-datetime.fromisoformat(meta['completed_at'])).total_seconds()
     st.sidebar.caption('Last successful refresh: '+datetime.fromisoformat(meta['completed_at']).astimezone(__import__('zoneinfo').ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y %H:%M:%S IST'))
-    st.sidebar.caption(f"Snapshot age: {max(0,int(age//60))} min | {meta['rows']:,} leads")
     if age > 900: st.warning('Data is older than 15 minutes. Showing the last successful snapshot.')
-    if meta.get('fallbacks') or meta.get('warnings'): st.sidebar.warning('Extraction reported fallback records or warnings. Some fields may be unavailable.')
+    if meta.get('fallbacks') or meta.get('warnings'): st.sidebar.warning('Some data fields may be unavailable.')
     if st.session_state.get('master_fingerprint') != fingerprint:
         st.session_state['master_fingerprint']=fingerprint
         st.session_state.pop('presentation_scopes',None)
-    if st.sidebar.checkbox('Auto refresh dashboard', value=True):
-        watch_snapshot(fingerprint)
+    watch_snapshot(fingerprint)
     d=cached[1]
     with st.sidebar.form('dashboard_filters'):
         selections={}
