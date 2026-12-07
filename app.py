@@ -424,7 +424,6 @@ def monthly_section(d):
             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(size=12))
         st.plotly_chart(chart, use_container_width=True, config={'displaylogo':False})
     st.download_button('Download monthly summary', table.to_csv(index=False).encode('utf-8'), 'Monthly_Business_Performance.csv', 'text/csv', key='monthly_download', on_click='ignore')
-    st.caption('Values in INR; pending value includes all unconverted leads with known prices. Months represent lead creation cohorts and current project status. Table header filters update the table totals locally; the graph follows the main dashboard filters.')
 
 
 @st.cache_data(show_spinner=False, max_entries=3)
@@ -433,6 +432,7 @@ def load_master(path, fingerprint):
     d,_=prepare(raw)
     # Extraction already converts creation dates to local IST.
     dates=pd.to_datetime(d.createdAt,errors='coerce')
+    d['_created_date']=dates.dt.date
     d['_month']=dates.dt.strftime('%Y-%m').fillna('Unknown date')
     return d
 
@@ -467,7 +467,6 @@ def render_tree(d):
         node('Converted Projects',q['projects'],len(moved),'projects',GREEN)
         for i,(name,g) in enumerate(groups(q['projects'],'leadStage',('netmetering','dispatch','dpr','installation','handover'))): node(pretty(name),g,len(q['projects']),f'project{i}',GREEN,rule(name),kind=key(name))
     node('Status Review',review,len(d),'review',GREY)
-    st.caption('Percentages use the immediate parent. Values exclude missing prices. Moved to Credit retains the combined credit/project reporting definition.')
 
 VENDOR='Vendor / CP'
 VENDOR_CATEGORIES=['Super Active','Active','Single Project','Inactive']
@@ -593,7 +592,6 @@ def pending_pipeline_section(d):
     t = pending_pipeline_matrix(d)
     filtered_table(t, 'pending_pipeline', height=350, heatmap='pending',
                    total={c:None for c in t.columns})
-    st.caption('Counts by Partner Region and recorded operational stage. Payment includes all payment sub-stages, including rejected and close lost; this is not an actionable-only pipeline. Initial Design is included in Pricing & Quotation. Converted projects are excluded.')
 
 
 def regional_matrices(d):
@@ -610,7 +608,6 @@ def regional_matrices(d):
         t=t.sort_values('Total',ascending=False).reset_index()
         t=t.rename(columns={m:pd.to_datetime(m,format='%Y-%m').strftime('%b %y') for m in months if re.fullmatch(r'\d{4}-\d{2}',m)})
         filtered_table(t,'regional_'+metric,height=350,heatmap=True,total={c:None for c in t.columns},currency=metric=='value')
-    st.caption('Partner Region only. Month refers to lead creation; converted value is recorded project value, not collected revenue. Missing prices are excluded.')
 
 @st.fragment(run_every=30)
 def watch_snapshot(version):
@@ -684,11 +681,18 @@ def main():
     d=cached[1]
     with st.sidebar.form('dashboard_filters'):
         selections={}
+        date_range=st.date_input('Lead creation date range', value=(), key='creation_date_range', format='DD/MM/YYYY')
         vendor_query=st.text_input('Search vendor name',key='sidebar_vendor_query')
         for col in ['_month',REG,'Vendor / CP','Owner Name']:
             opts=sorted(d[col].unique()); selections[col]=st.multiselect(col,opts,key=col)
         show_vendor=st.checkbox('Show vendor intelligence',value=True,key='presentation_vendor')
         st.form_submit_button('Apply dashboard filters')
+    if len(date_range)==1:
+        st.info('Select an end date to apply the date range.')
+    if len(date_range)==2:
+        start_date,end_date=date_range
+        d=d[d['_created_date'].between(start_date,end_date).fillna(False)]
+    date_scope=tuple(date_range) if len(date_range)==2 else ()
     if vendor_query.strip():
         names = d[VENDOR].fillna('').astype(str).str.casefold()
         mask = pd.Series(True,index=d.index)
@@ -701,10 +705,12 @@ def main():
     for col,selected in selections.items():
         if selected: d=d[d[col].isin(selected)]
     universe=cached[1]
+    if date_scope:
+        universe=universe[universe['_created_date'].between(*date_scope).fillna(False)]
     for col in [REG,VENDOR,"Owner Name"]:
         if selections[col]: universe=universe[universe[col].isin(selections[col])]
     months=sorted(selections["_month"] or universe["_month"].unique().tolist())
-    scope=(fingerprint,sheet,tuple((c,tuple(sorted(v))) for c,v in selections.items()))
+    scope=(fingerprint,sheet,date_scope,tuple((c,tuple(sorted(v))) for c,v in selections.items()))
     cache=st.session_state.setdefault('presentation_scopes',{})
     if scope not in cache:
         if len(cache)>=6: cache.pop(next(iter(cache)))
