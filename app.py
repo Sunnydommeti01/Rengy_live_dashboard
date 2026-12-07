@@ -41,6 +41,12 @@ def prepare(df):
         d['_updated_sort'] = pd.to_datetime(d['updatedAt'],errors='coerce',utc=True)
         d = d.sort_values('_updated_sort',ascending=False,na_position='last')
     d = d.drop_duplicates('leadCode').copy()
+    # Historical payment leads: fill only a missing current substage.
+    legacy_payment_ids = set('LEAD2104 LEAD2093 LEAD2091 LEAD2088 LEAD2078 LEAD2050 LEAD2034 LEAD2033 LEAD2032 LEAD2031 LEAD1966 LEAD1950 LEAD1851 LEAD2004 LEAD1994 LEAD1988 LEAD2027 LEAD2026 LEAD2020 LEAD2019 LEAD2017 LEAD2013 LEAD2012 LEAD1975 LEAD2010 LEAD1971 LEAD1939 LEAD1925 LEAD1917 LEAD1916 LEAD1912 LEAD1908 LEAD1894 LEAD1884 LEAD1873 LEAD1857 LEAD1850 LEAD1812 LEAD1810 LEAD1806 LEAD1788 LEAD1784 LEAD1783 LEAD1781 LEAD1780 LEAD1758 LEAD1749 LEAD1728 LEAD1727 LEAD1648 LEAD1626 LEAD1602 LEAD1593 LEAD1589 LEAD1587 LEAD1559 LEAD1539 LEAD1512 LEAD1503 LEAD1501 LEAD1490 LEAD1475 LEAD1461 LEAD1428 LEAD1414 LEAD1413 LEAD1405 LEAD1403 LEAD1375 LEAD1354 LEAD1350 LEAD1349 LEAD1321 LEAD1282 LEAD1280 LEAD1277 LEAD1275 LEAD1271 LEAD1270 LEAD1269 LEAD1252 LEAD1223 LEAD1211 LEAD1189 LEAD1185 LEAD1178 LEAD1154 LEAD1137 LEAD1119 LEAD1111 LEAD1110 LEAD1105 LEAD1097 LEAD1067 LEAD1032 LEAD1014 LEAD1011 LEAD974 LEAD901 LEAD866 LEAD864 LEAD860 LEAD849 LEAD843 LEAD841 LEAD825 LEAD823 LEAD788 LEAD770 LEAD766 LEAD744 LEAD739 LEAD724 LEAD709 LEAD683 LEAD664 LEAD661 LEAD660 LEAD623 LEAD617 LEAD583 LEAD554 LEAD452 LEAD424 LEAD386 LEAD352 LEAD336 LEAD334 LEAD265 LEAD254 LEAD251 LEAD232 LEAD225 LEAD220 LEAD217 LEAD207 LEAD202 LEAD186 LEAD185 LEAD173 LEAD168 LEAD164 LEAD158 LEAD155 LEAD134 LEAD132 LEAD126 LEAD122 LEAD111 LEAD098 LEAD093 LEAD083 LEAD081 LEAD079 LEAD074 LEAD072 LEAD071 LEAD069 LEAD068 LEAD059 LEAD048 LEAD043 LEAD039 LEAD008'.split())
+    legacy_mask = (d.leadCode.str.upper().isin(legacy_payment_ids)
+                   & d.leadStage.map(key).eq('payment')
+                   & d.leadSubStage.str.lower().isin(INVALID))
+    d.loc[legacy_mask, 'leadSubStage'] = 'Payment Pending'
     for c in ['leadSubStage','loanSubStage',BANK,REG]:
         d.loc[d[c].str.lower().isin(INVALID),c] = 'Unknown Region' if c==REG else 'Not Updated'
     d['_stage'] = d.leadStage.map(key)
@@ -272,7 +278,7 @@ LIGHT_TABLE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 const D=__PAYLOAD__;if(D.heatmap==='pending'){document.querySelector('table').style.cssText='width:100%;table-layout:fixed;min-width:0';const css=document.createElement('style');css.textContent='th,td{white-space:normal!important;overflow-wrap:anywhere;font-size:11px;padding:5px 2px!important}th{background:#d9ead3!important}th button{padding:1px 3px!important}tfoot td{background:#e5edf4!important;font-weight:bold}';document.head.append(css)}const filters=new Map(), unique=new Map();let page=0, size=50, sort=null, menu=null, shown=[];const $=s=>document.querySelector(s), el=(t,p,txt)=>{let e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(p)p.append(e);return e}, btn=(p,t,f)=>{let b=el('button',p,t);b.onclick=f;return b};const key=v=>v===null||v===''?'(Blanks)':String(v);const fmt=(v,i)=>v==null?'—':D.numeric[i]&&(D.currency||/value|pricing/i.test(D.cols[i]))?Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):String(v);const cmp=(a,b,i)=>D.numeric[i]&&a!=null&&b!=null?Number(a)-Number(b):key(a).localeCompare(key(b),undefined,{numeric:true});
 function passes(v,f,i){if(f.set&&!f.set.has(key(v)))return false;if(!f.op)return true;if(v==null||v==='')return false;let a=D.numeric[i]?Number(v):String(v).toLowerCase(),b=D.numeric[i]?Number(f.arg):f.arg.toLowerCase();switch(f.op){case'eq':return a===b;case'ne':return a!==b;case'gt':return a>b;case'lt':return a<b;case'ge':return a>=b;case'le':return a<=b;case'contains':return a.includes(b);case'notcontains':return !a.includes(b);case'starts':return a.startsWith(b);case'ends':return a.endsWith(b);default:return true}}
 function render(){shown=D.rows.filter(r=>[...filters].every(([i,f])=>passes(r[i],f,i)));if(sort)shown.sort((a,b)=>sort.dir*cmp(a[sort.i],b[sort.i],sort.i));page=Math.min(page,Math.max(0,Math.ceil(shown.length/size)-1));let h=$('thead');h.replaceChildren();let tr=el('tr',h);D.cols.forEach((c,i)=>{let th=el('th',tr,c);let b=btn(th,filters.has(i)?'▼':'▾',()=>open(i,b));b.className=filters.has(i)?'active':'';b.title='Filter '+c});let body=$('tbody');body.replaceChildren();for(let r of shown.slice(page*size,(page+1)*size)){let tr=el('tr',body);r.forEach((v,i)=>{let cell=el('td',tr,fmt(v,i));if(D.heatmap&&D.numeric[i]&&v!=null){let max=Math.max(1,...D.rows.map(r=>Number(r[i])||0));cell.style.backgroundColor='rgba(25,135,84,'+(0.05+0.45*Number(v)/max)+')'}})}if(D.heatmap==='pending'){let max=Math.max(1,...D.rows.flatMap(r=>r.slice(1,-1).map(Number)));for(let tr of body.rows){for(let i=1;i<tr.cells.length;i++){let cell=tr.cells[i];cell.style.backgroundColor=i===tr.cells.length-1?'#e5edf4':'rgba(185,28,28,'+(0.04+0.32*Number(cell.textContent)/max)+')';if(i===tr.cells.length-1)cell.style.fontWeight='bold'}}}let foot=$('tfoot');foot.replaceChildren();if(D.total){let tr=el('tr',foot);D.cols.forEach((c,i)=>el('td',tr,i===0?'Total':fmt(shown.some(r=>r[i]!=null)?shown.reduce((a,r)=>a+(Number(r[i])||0),0):null,i)))}$('#count').textContent=`${shown.length.toLocaleString('en-IN')} / ${D.rows.length.toLocaleString('en-IN')} rows`;$('#prev').disabled=page===0;$('#next').disabled=(page+1)*size>=shown.length}
-function close(){if(menu)menu.remove();menu=null}function open(i,anchor){close();let m=menu=el('div',document.body);m.className='menu';let rect=anchor.getBoundingClientRect();m.style.left=Math.max(0,Math.min(rect.left,innerWidth-270))+'px';m.style.top='3px';btn(m,'↑ Sort ascending',()=>{sort={i,dir:1};close();render()});btn(m,'↓ Sort descending',()=>{sort={i,dir:-1};close();render()});btn(m,'Clear filter from '+D.cols[i],()=>{filters.delete(i);page=0;close();render()});let f=filters.get(i)||{}, all=unique.get(i);if(!all){all=[...new Set(D.rows.map(r=>key(r[i])))].sort((a,b)=>cmp(a,b,i));unique.set(i,all)}let draft=new Set(f.set||all);let op=el('select',m);for(let [v,t] of [['','No condition'],['eq','Equals'],['ne','Does not equal'],...(D.numeric[i]?[['gt','Greater than'],['ge','Greater or equal'],['lt','Less than'],['le','Less or equal']]:[['contains','Contains'],['notcontains','Does not contain'],['starts','Begins with'],['ends','Ends with']])]){let o=el('option',op,t);o.value=v}op.value=f.op||'';let arg=el('input',m);arg.placeholder='Filter value';arg.value=f.arg||'';arg.style.display=op.value?'block':'none';op.onchange=()=>arg.style.display=op.value?'block':'none';let q=el('input',m);q.placeholder='Search';let list=el('div',m);list.className='list';let visible=[];function draw(){visible=all.filter(v=>v.toLowerCase().includes(q.value.toLowerCase()));list.replaceChildren();let label=el('label',list),master=el('input',label);master.type='checkbox';el('span',label,'(Select All)');let sync=()=>{master.checked=visible.length>0&&visible.every(v=>draft.has(v));master.indeterminate=!master.checked&&visible.some(v=>draft.has(v))};master.onchange=()=>{for(let v of visible)master.checked?draft.add(v):draft.delete(v);draw()};let batch=visible.slice(0,250);for(let v of batch){let l=el('label',list),b=el('input',l);b.type='checkbox';b.checked=draft.has(v);b.onchange=()=>{b.checked?draft.add(v):draft.delete(v);sync()};el('span',l,v)}if(visible.length>250)el('div',list,'First 250 values shown. Search to find more. Select All applies to all matches.');sync()}q.oninput=draw;draw();let foot=el('div',m);foot.className='foot';btn(foot,'OK',()=>{if(op.value&&(!arg.value.trim()||(D.numeric[i]&&!Number.isFinite(Number(arg.value)))))return;if(draft.size===all.length&&!op.value)filters.delete(i);else filters.set(i,{set:draft.size===all.length?null:draft,op:op.value,arg:arg.value});page=0;close();render()}).className='primary';btn(foot,'Cancel',close);q.focus()}
+function close(){if(menu)menu.remove();menu=null}function open(i,anchor){close();let m=menu=el('div',document.body);m.className='menu';let rect=anchor.getBoundingClientRect();m.style.left=Math.max(0,Math.min(rect.left,innerWidth-270))+'px';m.style.top='3px';btn(m,'↑ Sort ascending',()=>{sort={i,dir:1};close();render()});btn(m,'↓ Sort descending',()=>{sort={i,dir:-1};close();render()});btn(m,'Clear filter from '+D.cols[i],()=>{filters.delete(i);page=0;close();render()});let f=filters.get(i)||{}, all=unique.get(i);if(!all){all=[...new Set(D.rows.map(r=>key(r[i])))].sort((a,b)=>cmp(a,b,i));unique.set(i,all)}let draft=new Set(f.set||all);let op=el('select',m);for(let [v,t] of [['','No condition'],['eq','Equals'],['ne','Does not equal'],...(D.numeric[i]?[['gt','Greater than'],['ge','Greater or equal'],['lt','Less than'],['le','Less or equal']]:[['contains','Contains'],['notcontains','Does not contain'],['starts','Begins with'],['ends','Ends with']])]){let o=el('option',op,t);o.value=v}op.value=f.op||'';let arg=el('input',m);arg.placeholder='Filter value';arg.value=f.arg||'';arg.style.display=op.value?'block':'none';op.onchange=()=>arg.style.display=op.value?'block':'none';let q=el('input',m);q.placeholder='Search';let list=el('div',m);list.className='list';let visible=[];function draw(){visible=all.filter(v=>q.value.trim().toLowerCase().split(/\s+/).every(t=>v.toLowerCase().includes(t)));list.replaceChildren();let label=el('label',list),master=el('input',label);master.type='checkbox';el('span',label,'(Select All)');let sync=()=>{master.checked=visible.length>0&&visible.every(v=>draft.has(v));master.indeterminate=!master.checked&&visible.some(v=>draft.has(v))};master.onchange=()=>{for(let v of visible)master.checked?draft.add(v):draft.delete(v);draw()};let batch=visible.slice(0,250);for(let v of batch){let l=el('label',list),b=el('input',l);b.type='checkbox';b.checked=draft.has(v);b.onchange=()=>{b.checked?draft.add(v):draft.delete(v);sync()};el('span',l,v)}if(visible.length>250)el('div',list,'First 250 values shown. Search to find more. Select All applies to all matches.');sync()}q.oninput=draw;draw();let foot=el('div',m);foot.className='foot';btn(foot,'OK',()=>{if(op.value&&(!arg.value.trim()||(D.numeric[i]&&!Number.isFinite(Number(arg.value)))))return;if(D.cols[i]==='Vendor / CP'&&q.value.trim()){draft=new Set(visible.filter(v=>draft.has(v)))}if(draft.size===all.length&&!op.value)filters.delete(i);else filters.set(i,{set:draft.size===all.length?null:draft,op:op.value,arg:arg.value});page=0;close();render()}).className='primary';btn(foot,'Cancel',close);q.focus()}
 $('#prev').onclick=()=>{page--;render()};$('#next').onclick=()=>{page++;render()};$('#size').onchange=e=>{size=Number(e.target.value);page=0;render()};$('#csv').onclick=()=>{let quote=v=>'"'+String(v??'').replace(/^[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let csv=[D.cols,...shown].map(r=>r.map(quote).join(',')).join('\r\n');let u=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv'}));let a=el('a',document.body);a.href=u;a.download='filtered_records.csv';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)};document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});render();
 </script></body></html>"""
 
@@ -539,7 +545,6 @@ def vendor_section(t, months):
         n=int(counts.get(cat,0))
         with c:
             st.markdown(f'<div style="border:1px solid #dce4ee;border-top:4px solid {color};border-radius:9px;padding:12px 5px;text-align:center;background:{BG.get(color,"#F5F3FA")}"><b style="color:{color}">{escape(cat)}</b><div style="font-size:30px;font-weight:750;color:#102B4E">{n:,}</div><div style="font-size:13px">{pct(n,total):.1f}% of {total:,} vendors</div><div style="font-size:12px;color:#64748B">{desc}</div></div>',unsafe_allow_html=True)
-    st.caption('Only vendors with leads in the selected scope are included. Unmapped / Direct leads are excluded.')
     vendor_exploration(t, months)
 
 @st.fragment
@@ -551,19 +556,21 @@ def vendor_exploration(t, months):
     with c: st.caption('Choose Projects & Leads, Projects or Leads inside the table below.')
     sort='Projects & Leads'
     v=t if category=='All vendors' else t[t.Activity.eq(category)]
-    if query: v=v[v[VENDOR].str.contains(query,case=False,regex=False)|v[REG].str.contains(query,case=False,regex=False)]
+    if query.strip():
+        searchable = (v[VENDOR].fillna('').astype(str) + ' ' + v[REG].fillna('').astype(str)).str.casefold()
+        mask = pd.Series(True, index=v.index)
+        for token in query.casefold().split():
+            mask &= searchable.str.contains(token, regex=False, na=False)
+        v = v.loc[mask]
     order={'Projects & Leads':['Total Projects','Total Leads'], 'Projects':['Total Projects'], 'Leads':['Total Leads']}[sort]
     v=v.sort_values(order+[VENDOR],ascending=[False]*len(order)+[True],na_position='last')
     n=int(v['Total Leads'].sum()); p=int(v['Total Projects'].sum())
     metrics=st.columns(6)
     for c,label,val in zip(metrics,['Vendors','Leads','Projects','Conversion','Total value','Pending value'],[f'{len(v):,}',f'{n:,}',f'{p:,}',f'{pct(p,n):.2f}%' if n else 'N/A',money(v['Project Value'].sum(min_count=1)),money(v['Pending Value'].sum(min_count=1))]): c.metric(label,val)
     st.markdown('**Vendor monthly performance matrix**')
-    st.caption('Each month: Leads / Projects and conversion %. Select Single Project to see vendors with exactly one project. Pending value includes all unconverted leads with known prices.')
     labels={m:pd.to_datetime(m,format='%Y-%m').strftime('%b %y') for m in months if re.fullmatch(r'\d{4}-\d{2}',m)}
     display=v.rename(columns=labels)
     vendor_filtered_table(display, set(labels.get(m,m) for m in months))
-    st.caption('Column filters and CSV export operate on all matching vendor rows in the browser. KPI cards above follow the data exploration controls, not the table-header filters.')
-    st.caption('Vendor identity uses case-insensitive names with normalized spaces; similar spellings are not merged. Multi-region vendors are counted once. Missing prices are not treated as zero.')
 
 
 def pending_pipeline_matrix(d):
@@ -677,10 +684,20 @@ def main():
     d=cached[1]
     with st.sidebar.form('dashboard_filters'):
         selections={}
+        vendor_query=st.text_input('Search vendor name',key='sidebar_vendor_query')
         for col in ['_month',REG,'Vendor / CP','Owner Name']:
             opts=sorted(d[col].unique()); selections[col]=st.multiselect(col,opts,key=col)
         show_vendor=st.checkbox('Show vendor intelligence',value=True,key='presentation_vendor')
         st.form_submit_button('Apply dashboard filters')
+    if vendor_query.strip():
+        names = d[VENDOR].fillna('').astype(str).str.casefold()
+        mask = pd.Series(True,index=d.index)
+        for token in vendor_query.casefold().split():
+            mask &= names.str.contains(token,regex=False,na=False)
+        matches = set(d.loc[mask,VENDOR])
+        if selections[VENDOR]: matches &= set(selections[VENDOR])
+        # Empty match must mean no rows, not all vendors.
+        selections[VENDOR] = sorted(matches) or ['\x00NO_VENDOR_MATCH']
     for col,selected in selections.items():
         if selected: d=d[d[col].isin(selected)]
     universe=cached[1]
