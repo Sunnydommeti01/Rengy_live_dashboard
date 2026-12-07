@@ -1,0 +1,46 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Credentials and secrets
+.env
+.env.*
+.streamlit/secrets.toml
+secrets.json
+credentials.json
+
+# Private CRM data
+data/
+snapshots/
+cache/
+*.parquet
+*.xlsx
+*.xls
+*.csv
+*.pkl
+*.pickle
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
